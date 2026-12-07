@@ -8,7 +8,7 @@ La piattaforma include validazione statica, contract test con mock locali, simul
 
 ## Quick start
 
-Requisiti: Go 1.23+ e accesso al Go module proxy per il primo download delle dipendenze, se non già in cache.
+Requisiti: Go 1.26+ e accesso al Go module proxy per il primo download delle dipendenze, se non già in cache.
 
 ```bash
 # Dalla root del repository
@@ -73,7 +73,7 @@ go build ./...
 
 ## Decisioni architetturali essenziali
 
-- Go 1.23+ e `net/http`; YAML strict; CEL-Go per condizioni; Starlark per trasformazioni controllate.
+- Go 1.26+ e `net/http`; YAML strict; CEL-Go per condizioni; Starlark per trasformazioni controllate.
 - Parallelismo bounded con budget condiviso per workflow.
 - Persistenza opzionale: FileStore per singolo processo, PostgresStore per coordinamento distribuito.
 - Senza `auth` la singola dependency outbound non usa OAuth2; TLS/mTLS e policy di rete restano indipendenti.

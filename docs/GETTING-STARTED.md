@@ -4,7 +4,7 @@ Questa guida porta da una directory vuota a un servizio REST locale verificato c
 
 ## 1. Prerequisiti
 
-- Go 1.23 o superiore.
+- Go 1.26 o superiore.
 - Il repository FlowRuntime e accesso al Go module proxy al primo build, salvo dipendenze già presenti nella cache.
 - `curl` per provare l'endpoint HTTP.
 
