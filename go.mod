@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	cel.dev/cel-go v0.33.2
-	github.com/jackc/pgx/v5 v5.7.2
+	github.com/jackc/pgx/v5 v5.9.2
 	go.opentelemetry.io/otel/trace v1.35.0
 	go.starlark.net v0.0.0-20240925182052-1207426daebd
 	gopkg.in/yaml.v3 v3.0.1
@@ -30,7 +30,6 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.35.0 // indirect
 	go.opentelemetry.io/otel/metric v1.35.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.5.0 // indirect
-	golang.org/x/crypto v0.52.0 // indirect
 	golang.org/x/net v0.54.0 // indirect
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/sys v0.45.0 // indirect
