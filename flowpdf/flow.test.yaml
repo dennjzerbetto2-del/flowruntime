@@ -1,0 +1,36 @@
+apiVersion: flowruntime.test/v1
+mocks:
+  report_composer:
+    - method: POST
+      path: /compose/html
+      response:
+        status: 200
+        body:
+          contentType: "text/html; charset=utf-8"
+          payload: "<!DOCTYPE html><html lang=\"it\"><body><h1>Report Mensile Attivita</h1><p>Cliente: Acme S.r.l.</p><table><thead><tr><th>Codice</th><th>Totale</th></tr></thead><tbody><tr><td>SRV-01</td><td>1.200,00</td></tr></tbody></table></body></html>"
+  gotenberg:
+    - method: POST
+      path: /forms/chromium/convert/html
+      response:
+        status: 200
+        body:
+          pdf: "JVBERi0xLjQK"
+tests:
+  - name: generate-report-success
+    request:
+      method: POST
+      path: /reports/generate
+      headers:
+        Idempotency-Key: "req-report-20261121-001"
+      body:
+        title: "Report Mensile Attivita"
+        client: "Acme S.r.l."
+        items:
+          - code: "SRV-01"
+            description: "Consulenza architetturale"
+            quantity: 10
+            total: "1.200,00"
+    expect:
+      status: 200
+      bodyEquals:
+        pdf: "JVBERi0xLjQK"

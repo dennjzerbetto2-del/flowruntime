@@ -1,0 +1,25 @@
+apiVersion: flowruntime/v0.1
+service:
+  name: product-simulation
+  version: 1.0.0
+dependencies:
+  catalog:
+    baseURL: https://catalog.example.invalid
+    timeout: 2s
+endpoints:
+  - method: GET
+    path: /products/{id}
+    steps:
+      - id: fetch-product
+        call:
+          dependency: catalog
+          method: GET
+          path: "/products/${request.path.id}"
+      - id: shape-response
+        transform:
+          value:
+            id: "${steps.fetch-product.body.id}"
+            label: "${steps.fetch-product.body.name}"
+    response:
+      status: 200
+      body: "${steps.shape-response.body}"

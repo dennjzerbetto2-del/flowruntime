@@ -1,0 +1,47 @@
+apiVersion: flowruntime/v0.1
+service:
+  name: nested-parallel-demo
+  version: 0.9.0
+server:
+  address: ":8080"
+runtime:
+  maxConcurrentCalls: 128
+  maxConcurrentBranches: 16
+dependencies: {}
+endpoints:
+  - method: GET
+    path: /aggregate
+    timeout: 5s
+    steps:
+      - id: fanout
+        parallel:
+          maxConcurrency: 4
+          errorPolicy: continue-on-error
+          steps:
+            - id: customer
+              transform:
+                value:
+                  id: 42
+                  name: Ada
+            - id: inventory
+              parallel:
+                maxConcurrency: 2
+                steps:
+                  - id: availability
+                    transform:
+                      value:
+                        available: true
+                  - id: price
+                    transform:
+                      value:
+                        amount: 19.5
+      - id: summary
+        transform:
+          value:
+            customerId: "${steps.fanout.body.customer.body.id}"
+            available: "${steps.fanout.body.inventory.body.availability.body.available}"
+            price: "${steps.fanout.body.inventory.body.price.body.amount}"
+      - id: done
+        return:
+          status: 200
+          body: "${steps.summary.body}"

@@ -1,0 +1,70 @@
+apiVersion: flowruntime/v0.1
+service:
+  name: pdf-report-api
+  version: 1.0.0
+server:
+  address: ":8080"
+runtime:
+  maxConcurrentCalls: 128
+  maxConcurrentBranches: 64
+dependencies:
+  report_composer:
+    baseURL: "${REPORT_COMPOSER_URL}"
+    allowedCIDRs:
+      - "127.0.0.1/32"
+    timeout: 5s
+    circuitBreaker:
+      failureThreshold: 5
+      openDuration: 10s
+      halfOpenMaxCalls: 1
+  pdf_renderer:
+    baseURL: "${PDF_RENDERER_URL}"
+    allowedCIDRs:
+      - "127.0.0.1/32"
+    timeout: 10s
+    circuitBreaker:
+      failureThreshold: 5
+      openDuration: 10s
+      halfOpenMaxCalls: 1
+endpoints:
+  - method: POST
+    path: /reports/generate
+    timeout: 16s
+    steps:
+      - id: compose-report
+        call:
+          dependency: report_composer
+          method: POST
+          path: /compose/html
+          headers:
+            X-Request-Source: flowruntime
+          body: "${request.body}"
+          idempotencyKey: "${request.header.Idempotency-Key}"
+          retry:
+            maxAttempts: 2
+            initialBackoff: 150ms
+            maxBackoff: 1s
+            jitter: 0.2
+            retryOn: [502, 503, 504]
+            retryOnErrors: true
+      - id: render-pdf
+        call:
+          dependency: pdf_renderer
+          method: POST
+          path: /render/pdf
+          headers:
+            X-Request-Source: flowruntime
+          body:
+            html: "${steps.compose-report.body.html}"
+          idempotencyKey: "${request.header.Idempotency-Key}"
+          retry:
+            maxAttempts: 2
+            initialBackoff: 200ms
+            maxBackoff: 1s
+            jitter: 0.2
+            retryOn: [502, 503, 504]
+            retryOnErrors: true
+      - id: respond
+        return:
+          status: 200
+          body: "${steps.render-pdf.body}"

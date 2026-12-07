@@ -1,0 +1,20 @@
+apiVersion: flowruntime.test/v1
+mocks:
+  catalog:
+    - method: GET
+      path: /products/42
+      response:
+        status: 200
+        body:
+          id: "42"
+          name: "Mechanical Keyboard"
+tests:
+  - name: get-product-with-mocked-catalog
+    request:
+      method: GET
+      path: /products/42
+    expect:
+      status: 200
+      bodyEquals:
+        id: "42"
+        label: "Mechanical Keyboard"

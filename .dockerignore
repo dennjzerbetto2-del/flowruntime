@@ -1,0 +1,7 @@
+.git
+bin
+*.log
+# Runtime execution journals may contain request headers and downstream data.
+data/
+executions/
+flowruntime-data/

@@ -1,0 +1,19 @@
+apiVersion: flowruntime/v0.1
+service:
+  name: order-normalizer
+  version: 0.9.0
+server:
+  address: ":8080"
+dependencies: {}
+endpoints:
+  - method: POST
+    path: /orders/normalize
+    steps:
+      - id: normalized
+        script:
+          file: scripts/normalize_order.star
+          input:
+            order: "${request.body}"
+    response:
+      status: 200
+      body: "${steps.normalized.body}"

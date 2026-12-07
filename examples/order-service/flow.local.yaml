@@ -1,0 +1,83 @@
+apiVersion: flowruntime/v0.1
+service:
+  name: order-service
+  version: 0.6.1
+server:
+  address: ":8080"
+runtime:
+  maxConcurrentCalls: 128
+
+dependencies:
+  customer:
+    baseURL: "${CUSTOMER_SERVICE_URL}"
+    allowedCIDRs: ["127.0.0.0/8", "::1/128"]
+    timeout: 2s
+    circuitBreaker:
+      failureThreshold: 5
+      openDuration: 10s
+      halfOpenMaxCalls: 1
+  inventory:
+    baseURL: "${INVENTORY_SERVICE_URL}"
+    allowedCIDRs: ["127.0.0.0/8", "::1/128"]
+    timeout: 2s
+    circuitBreaker:
+      failureThreshold: 5
+      openDuration: 10s
+      halfOpenMaxCalls: 1
+  payment:
+    baseURL: "${PAYMENT_SERVICE_URL}"
+    allowedCIDRs: ["127.0.0.0/8", "::1/128"]
+    timeout: 3s
+    circuitBreaker:
+      failureThreshold: 4
+      openDuration: 8s
+      halfOpenMaxCalls: 1
+
+endpoints:
+  - method: POST
+    path: /orders/{id}/process
+    timeout: 5s
+    steps:
+      - id: lookups
+        parallel:
+          timeout: 3s
+          maxConcurrency: 2
+          steps:
+            - id: customer
+              call:
+                dependency: customer
+                method: GET
+                path: "/customers/${request.body.customerId}"
+            - id: product
+              call:
+                dependency: inventory
+                method: GET
+                path: "/products/${request.body.productId}"
+
+      - id: payment
+        when: steps.product.body.available == true
+        call:
+          dependency: payment
+          method: POST
+          path: /payments
+          idempotencyKey: "${request.header.Idempotency-Key}"
+          body:
+            orderId: "${request.path.id}"
+            customerId: "${steps.customer.body.id}"
+            productId: "${steps.product.body.id}"
+          retry:
+            maxAttempts: 3
+            initialBackoff: 100ms
+            maxBackoff: 1s
+            jitter: 0.2
+            retryOn: [502, 503, 504]
+            retryOnErrors: true
+
+      - id: response
+        return:
+          status: 200
+          body:
+            orderId: "${request.path.id}"
+            customer: "${steps.customer.body}"
+            product: "${steps.product.body}"
+            payment: "${steps.payment.body}"

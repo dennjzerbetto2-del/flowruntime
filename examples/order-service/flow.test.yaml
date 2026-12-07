@@ -1,0 +1,51 @@
+apiVersion: flowruntime.test/v1
+mocks:
+  customer:
+    - method: GET
+      path: /customers/42
+      response:
+        status: 200
+        body:
+          id: "42"
+          active: true
+  inventory:
+    - method: GET
+      path: /products/sku-9
+      response:
+        status: 200
+        body:
+          id: sku-9
+          available: true
+  payment:
+    - method: POST
+      path: /payments
+      response:
+        status: 201
+        body:
+          paymentId: pay-test-1
+          state: accepted
+tests:
+  - name: order flow returns customer and product summary
+    request:
+      method: POST
+      path: /orders/ord-42/process
+      headers:
+        Content-Type: application/json
+        Idempotency-Key: order-ord-42-payment
+      body:
+        customerId: "42"
+        productId: sku-9
+        includeSummary: true
+    expect:
+      status: 200
+      bodyEquals:
+        orderId: ord-42
+        customer:
+          id: "42"
+          active: true
+        product:
+          id: sku-9
+          available: true
+        payment:
+          paymentId: pay-test-1
+          state: accepted
