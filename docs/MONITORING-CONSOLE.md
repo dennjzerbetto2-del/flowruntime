@@ -22,7 +22,7 @@ password configurata. Il listener delle API applicative rimane separato.
 | Impostazione | Default | Significato |
 |---|---|---|
 | `--monitor-address` / `FLOW_MONITOR_ADDRESS` | vuoto | Abilita la console sul listener di loopback specificato |
-| `FLOW_MONITOR_PASSWORD` | nessuno | Password obbligatoria, almeno 12 byte, se abilitata |
+| `FLOW_MONITOR_PASSWORD` | nessuno | Password obbligatoria, da 12 a 1024 byte, se abilitata |
 | `FLOW_MONITOR_CAPACITY` | `1000` | Numero massimo di richieste conservate in memoria (1–5000) |
 
 Il flag prevale sulla variabile d'ambiente. Configurazioni di monitoraggio
@@ -54,7 +54,9 @@ distribuito restano disponibili gli strumenti di osservabilità già integrati.
 
 Il listener accetta solo un indirizzo numerico di loopback, indipendentemente
 dall'eventuale OIDC del servizio. Tutti gli endpoint della console richiedono
-autenticazione Basic. Le API JSON read-only sono `GET /api/requests`
+autenticazione Basic. La password è verificata con PBKDF2-HMAC-SHA256,
+salt casuale e 600.000 iterazioni; sono ammesse al massimo quattro verifiche
+contemporanee (HTTP 503 in caso di saturazione). Le API JSON read-only sono `GET /api/requests`
 e `GET /api/flows`. Non pubblicarla direttamente su HTTP: per accesso da
 un'altra macchina è necessario un tunnel autenticato oppure un proxy HTTPS
 gestito da Ops. Nessun segreto va salvato nel repository.

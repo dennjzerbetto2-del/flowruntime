@@ -2,6 +2,8 @@
 package monitor
 
 import (
+	"crypto/pbkdf2"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
@@ -19,6 +21,12 @@ const (
 	DefaultCapacity = 1000
 	MaxCapacity     = 5000
 	username        = "monitor"
+	// PBKDF2-HMAC-SHA256 with 600,000 iterations follows the OWASP
+	// password-storage guidance. The salt is unique to this monitor instance.
+	passwordIterations = 600_000
+	minPasswordBytes   = 12
+	maxPasswordBytes   = 1024
+	maxAuthConcurrent  = 4
 )
 
 //go:embed static/index.html static/monitor.css static/monitor.js
@@ -27,7 +35,9 @@ var assets embed.FS
 // Monitor holds only a bounded window of requests. It never keeps request bodies,
 // response bodies, actual URLs, query strings, headers or expression values.
 type Monitor struct {
-	passwordHash [sha256.Size]byte
+	passwordSalt [16]byte
+	passwordKey  []byte
+	authSlots    chan struct{}
 	definition   Definition
 
 	mu        sync.Mutex
@@ -73,13 +83,23 @@ func NewWithSources(program *ir.Program, capacity int, password string, files []
 	if capacity < 1 || capacity > MaxCapacity {
 		return nil, fmt.Errorf("monitor capacity must be between 1 and %d", MaxCapacity)
 	}
-	if len(password) < 12 || strings.TrimSpace(password) == "" {
-		return nil, fmt.Errorf("monitor password must contain at least 12 bytes and not be blank")
+	if !validPasswordLength(password) || strings.TrimSpace(password) == "" {
+		return nil, fmt.Errorf("monitor password must contain between %d and %d bytes and not be blank", minPasswordBytes, maxPasswordBytes)
+	}
+	var salt [16]byte
+	if _, err := rand.Read(salt[:]); err != nil {
+		return nil, fmt.Errorf("generate monitor password salt: %w", err)
+	}
+	key, err := pbkdf2.Key(sha256.New, password, salt[:], passwordIterations, sha256.Size)
+	if err != nil {
+		return nil, fmt.Errorf("derive monitor password verifier: %w", err)
 	}
 	definition := describe(program)
 	definition.SourceFiles = safeSources(files)
 	return &Monitor{
-		passwordHash: sha256.Sum256([]byte(password)),
+		passwordSalt: salt,
+		passwordKey:  key,
+		authSlots:    make(chan struct{}, maxAuthConcurrent),
 		definition:   definition,
 		entries:      make([]Request, capacity),
 	}, nil
@@ -160,14 +180,29 @@ func (m *Monitor) Snapshot() Snapshot {
 	return out
 }
 
-func (m *Monitor) authenticated(r *http.Request) bool {
+func validPasswordLength(password string) bool {
+	return len(password) >= minPasswordBytes && len(password) <= maxPasswordBytes
+}
+
+// authenticationStatus limits concurrent expensive password derivations to
+// protect the runtime from CPU exhaustion via the separate monitor listener.
+func (m *Monitor) authenticationStatus(r *http.Request) int {
 	user, password, ok := r.BasicAuth()
-	userHash := sha256.Sum256([]byte(user))
-	expected := sha256.Sum256([]byte(username))
-	passwordHash := sha256.Sum256([]byte(password))
-	matches := subtle.ConstantTimeCompare(userHash[:], expected[:]) &
-		subtle.ConstantTimeCompare(passwordHash[:], m.passwordHash[:])
-	return ok && matches == 1
+	// The username and length policy are public, not secret values.
+	if !ok || user != username || !validPasswordLength(password) {
+		return http.StatusUnauthorized
+	}
+	select {
+	case m.authSlots <- struct{}{}:
+		defer func() { <-m.authSlots }()
+	default:
+		return http.StatusServiceUnavailable
+	}
+	key, err := pbkdf2.Key(sha256.New, password, m.passwordSalt[:], passwordIterations, sha256.Size)
+	if err != nil || subtle.ConstantTimeCompare(key, m.passwordKey) != 1 {
+		return http.StatusUnauthorized
+	}
+	return http.StatusOK
 }
 
 func (m *Monitor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -176,7 +211,13 @@ func (m *Monitor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-	if !m.authenticated(r) {
+	switch m.authenticationStatus(r) {
+	case http.StatusOK:
+		// Continue only after successful verification.
+	case http.StatusServiceUnavailable:
+		http.Error(w, "monitor authentication temporarily busy", http.StatusServiceUnavailable)
+		return
+	default:
 		w.Header().Set("WWW-Authenticate", `Basic realm="FlowRuntime monitor", charset="UTF-8"`)
 		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return

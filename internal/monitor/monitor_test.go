@@ -141,7 +141,7 @@ func TestMonitorInvalidConfig(t *testing.T) {
 	for _, tc := range []struct {
 		capacity int
 		password string
-	}{{0, testPassword}, {MaxCapacity + 1, testPassword}, {1, ""}, {1, "12345678901"}, {1, "            "}} {
+	}{{0, testPassword}, {MaxCapacity + 1, testPassword}, {1, ""}, {1, "12345678901"}, {1, "            "}, {1, strings.Repeat("x", maxPasswordBytes+1)}} {
 		if _, err := New(&ir.Program{}, tc.capacity, tc.password); err == nil {
 			t.Fatalf("invalid config accepted: %+v", tc)
 		}
@@ -169,5 +169,66 @@ func TestMonitorOnlyDisplaysSafeRelativeSourceNames(t *testing.T) {
 	}
 	if strings.Join(def.SourceFiles, ",") != "main.yaml,flows/a.yaml" {
 		t.Fatalf("unexpected file names: %v", def.SourceFiles)
+	}
+}
+
+func TestMonitorPasswordVerifierUsesRandomSalt(t *testing.T) {
+	a, err := New(&ir.Program{}, 1, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := New(&ir.Program{}, 1, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.passwordSalt == b.passwordSalt || string(a.passwordKey) == string(b.passwordKey) {
+		t.Fatal("two monitor instances must not have identical password verifiers")
+	}
+	for _, m := range []*Monitor{a, b} {
+		for _, tc := range []struct {
+			user, password string
+			want           int
+		}{
+			{"monitor", testPassword, http.StatusOK},
+			{"wrong", testPassword, http.StatusUnauthorized},
+			{"monitor", testPassword + "x", http.StatusUnauthorized},
+			{"monitor", strings.Repeat("x", maxPasswordBytes+1), http.StatusUnauthorized},
+		} {
+			r := httptest.NewRequest(http.MethodGet, "/api/flows", nil)
+			r.SetBasicAuth(tc.user, tc.password)
+			w := httptest.NewRecorder()
+			m.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("want status %d, got %d", tc.want, w.Code)
+			}
+		}
+	}
+}
+
+func TestMonitorAuthenticationSaturationFailsClosed(t *testing.T) {
+	m, err := New(&ir.Program{}, 1, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/api/requests", nil)
+	r.SetBasicAuth("monitor", testPassword)
+	for i := 0; i < cap(m.authSlots); i++ {
+		m.authSlots <- struct{}{}
+	}
+	w := httptest.NewRecorder()
+	m.ServeHTTP(w, r)
+	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "requests") {
+		t.Fatalf("monitor did not fail closed: %d", w.Code)
+	}
+	for i := 0; i < cap(m.authSlots); i++ {
+		<-m.authSlots
+	}
+	w = httptest.NewRecorder()
+	m.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("monitor did not recover: %d", w.Code)
+	}
+	if len(m.authSlots) != 0 {
+		t.Fatal("authentication slot leaked")
 	}
 }
