@@ -323,3 +323,37 @@ func TestCompileCopiesOptionalOAuth2DependencyPolicy(t *testing.T) {
 		t.Fatalf("OAuth2 slices were not copied into IR: %#v", auth)
 	}
 }
+
+func TestCompileFlowFileRelativeScriptAndDiagnostic(t *testing.T) {
+	root := t.TempDir()
+	fragments := filepath.Join(root, "flows")
+	if err := os.MkdirAll(fragments, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fragmentPath := filepath.Join(fragments, "normalize.yaml")
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := filepath.Join(root, "flow.yaml")
+	write(manifest, "apiVersion: flowruntime/v0.1\nservice: {name: split}\nflowFiles: [flows/normalize.yaml]\n")
+	write(filepath.Join(fragments, "normalize.star"), "def run(input):\n    return 42\n")
+	write(fragmentPath, "endpoints:\n  - method: GET\n    path: /normalize\n    steps:\n      - id: normalized\n        script: {file: normalize.star}\n    response: {body: '${steps.normalized.body}'}\n")
+	cfg, err := config.LoadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Compile(cfg); err != nil {
+		t.Fatalf("script in fragment directory should compile: %v", err)
+	}
+	write(fragmentPath, "endpoints:\n  - method: GET\n    path: /normalize\n    steps:\n      - id: normalized\n        script: {file: missing.star}\n    response: {body: '${steps.normalized.body}'}\n")
+	cfg, err = config.LoadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Compile(cfg); err == nil || !strings.Contains(err.Error(), fragmentPath+":6:") {
+		t.Fatalf("expected fragment source location, got %v", err)
+	}
+}

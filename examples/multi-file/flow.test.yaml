@@ -1,0 +1,20 @@
+apiVersion: flowruntime.test/v1
+mocks: {}
+tests:
+  - name: status from included file
+    request:
+      method: GET
+      path: /status
+    expect:
+      status: 200
+      bodyEquals:
+        status: ready
+  - name: product from included file
+    request:
+      method: GET
+      path: /products/42
+    expect:
+      status: 200
+      bodyEquals:
+        productId: "42"
+        available: true

@@ -48,6 +48,38 @@ Per avviare il server locale dopo aver configurato gli URL downstream:
 go run ./cmd/flowruntime dev --config ./catalog-api/flow.yaml
 ```
 
+## Flow modulari e monitoraggio
+
+Per organizzare i flow in più file YAML, crea un manifest con le impostazioni
+comuni e i riferimenti alle definizioni degli endpoint:
+
+```yaml
+apiVersion: flowruntime/v0.1
+service:
+  name: multi-flow-demo
+  version: 1.0.0
+flowFiles:
+  - flows/products.yaml
+  - flows/status.yaml
+```
+
+I file referenziati contengono `endpoints:` con la DSL esistente. Tutti i flow
+vengono validati e compilati all'avvio come un unico servizio. È possibile
+mantenere anche endpoint inline e usare gli stessi comandi CLI.
+
+```bash
+go run ./cmd/flowruntime validate --config examples/multi-file/flow.yaml
+go run ./cmd/flowruntime test --config examples/multi-file/flow.yaml --suite examples/multi-file/flow.test.yaml
+
+# Dopo aver impostato FLOW_MONITOR_PASSWORD nell'ambiente:
+go run ./cmd/flowruntime dev --config examples/multi-file/flow.yaml --monitor-address 127.0.0.1:8081
+```
+
+La console è accessibile su `http://127.0.0.1:8081/` con l'utente
+`monitor`: mostra le richieste recenti e in corso e la struttura dei
+workflow compilati. È read-only, disabilitata di default e non espone
+payload, URL downstream o segreti. Vedi la [guida al monitoraggio](docs/MONITORING-CONSOLE.md).
+
 ## Documentazione
 
 - [Getting started](docs/GETTING-STARTED.md) — tutorial completo dal progetto generato al server locale.

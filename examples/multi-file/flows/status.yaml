@@ -1,0 +1,7 @@
+endpoints:
+  - method: GET
+    path: /status
+    response:
+      status: 200
+      body:
+        status: ready

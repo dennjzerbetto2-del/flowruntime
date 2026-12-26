@@ -22,6 +22,7 @@ import (
 	"github.com/flowruntime/flowruntime/internal/httpclient"
 	"github.com/flowruntime/flowruntime/internal/httpserver"
 	"github.com/flowruntime/flowruntime/internal/ir"
+	"github.com/flowruntime/flowruntime/internal/monitor"
 	"github.com/flowruntime/flowruntime/internal/observability"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -47,6 +48,7 @@ func runServer(args []string) error {
 	flags := flag.NewFlagSet("flowruntime", flag.ContinueOnError)
 	configPath := flags.String("config", "flow.yaml", "path to FlowRuntime YAML file")
 	validateOnly := flags.Bool("validate", false, "validate and compile configuration, then exit")
+	monitorAddress := flags.String("monitor-address", os.Getenv("FLOW_MONITOR_ADDRESS"), "optional loopback address for the monitoring console")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -62,6 +64,11 @@ func runServer(args []string) error {
 	if *validateOnly {
 		fmt.Printf("configuration valid: service=%s endpoints=%d dependencies=%d\n", program.Service, len(program.Endpoints), len(program.Dependencies))
 		return nil
+	}
+
+	monitorAddr, console, err := configuredMonitor(program, *monitorAddress, os.Getenv("FLOW_MONITOR_PASSWORD"), os.Getenv("FLOW_MONITOR_CAPACITY"), cfg.FlowFiles...)
+	if err != nil {
+		return err
 	}
 
 	telemetry, err := observability.New(context.Background(), program.Service, program.Version)
@@ -183,7 +190,7 @@ func runServer(args []string) error {
 	for _, endpoint := range program.Endpoints {
 		workflows[endpoint.Workflow.Name] = endpoint.Workflow
 	}
-	handler := http.Handler(httpserver.NewWithObservability(program, eng, telemetry))
+	handler := http.Handler(httpserver.NewWithMonitor(program, eng, telemetry, console))
 	authEnabled := strings.ToLower(strings.TrimSpace(os.Getenv("FLOW_AUTH_ENABLED")))
 	if authEnabled != "" && authEnabled != "true" && authEnabled != "false" {
 		return fmt.Errorf("FLOW_AUTH_ENABLED must be true or false")
@@ -266,8 +273,32 @@ func runServer(args []string) error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", program.Address, err)
 	}
-	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(listener) }()
+	defer listener.Close()
+	var monitorSrv *http.Server
+	var monitorListener net.Listener
+	if console != nil {
+		monitorListener, err = net.Listen("tcp", monitorAddr)
+		if err != nil {
+			return fmt.Errorf("listen for monitoring console on %s: %w", monitorAddr, err)
+		}
+		defer monitorListener.Close()
+		monitorSrv = &http.Server{
+			Handler:           console,
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       10 * time.Second,
+			WriteTimeout:      15 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    16 << 10,
+		}
+		defer monitorSrv.Close()
+	}
+	defer srv.Close()
+	serveErr := make(chan error, 2)
+	go func() { serveErr <- listenerResult("HTTP server", srv.Serve(listener)) }()
+	if monitorSrv != nil {
+		go func() { serveErr <- listenerResult("monitoring console", monitorSrv.Serve(monitorListener)) }()
+		logger.Info("monitoring_console_started", "address", monitorListener.Addr().String())
+	}
 	telemetry.SetReady(true)
 	logger.Info("server_started", "service", program.Service, "version", program.Version, "address", program.Address)
 	select {
@@ -275,8 +306,8 @@ func runServer(args []string) error {
 		logger.Info("shutdown_signal_received")
 	case serveErrValue := <-serveErr:
 		telemetry.SetReady(false)
-		if serveErrValue != nil && !errors.Is(serveErrValue, http.ErrServerClosed) {
-			return fmt.Errorf("HTTP server failed: %w", serveErrValue)
+		if serveErrValue != nil {
+			return serveErrValue
 		}
 		return nil
 	}
@@ -289,6 +320,10 @@ func runServer(args []string) error {
 	}
 	shutdownTimeout := envDuration("FLOW_SHUTDOWN_TIMEOUT", 15*time.Second)
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+	monitorShutdown := make(chan error, 1)
+	if monitorSrv != nil {
+		go func() { monitorShutdown <- monitorSrv.Shutdown(shutdownCtx) }()
+	}
 	shutdownErr := srv.Shutdown(shutdownCtx)
 	if shutdownErr != nil {
 		logger.Error("graceful_shutdown_timeout", "error", shutdownErr.Error())
@@ -296,9 +331,50 @@ func runServer(args []string) error {
 		cancelRequests()
 		_ = srv.Close()
 	}
+	if monitorSrv != nil {
+		if monitorErr := <-monitorShutdown; monitorErr != nil {
+			_ = monitorSrv.Close()
+			logger.Error("monitoring_console_shutdown_failed", "error", monitorErr.Error())
+			shutdownErr = errors.Join(shutdownErr, monitorErr)
+		}
+	}
 	cancelShutdown()
 	logger.Info("server_stopped")
 	return shutdownErr
+}
+
+// configuredMonitor keeps the management surface private and disabled by default.
+// A port-forward or local TLS proxy may expose it deliberately outside the runtime.
+func configuredMonitor(program *ir.Program, address, password, capacityRaw string, files ...string) (string, *monitor.Monitor, error) {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return "", nil, nil
+	}
+	host, port, err := net.SplitHostPort(address)
+	ip := net.ParseIP(host)
+	portNumber, portErr := strconv.Atoi(port)
+	if err != nil || ip == nil || !ip.IsLoopback() || portErr != nil || portNumber < 1 || portNumber > 65535 {
+		return "", nil, fmt.Errorf("monitor address must be a numeric loopback IP and port (e.g. 127.0.0.1:8081)")
+	}
+	capacity := monitor.DefaultCapacity
+	if raw := strings.TrimSpace(capacityRaw); raw != "" {
+		capacity, err = strconv.Atoi(raw)
+		if err != nil {
+			return "", nil, fmt.Errorf("FLOW_MONITOR_CAPACITY must be an integer")
+		}
+	}
+	console, err := monitor.NewWithSources(program, capacity, password, files)
+	if err != nil {
+		return "", nil, fmt.Errorf("monitoring console configuration error: %w", err)
+	}
+	return address, console, nil
+}
+
+func listenerResult(name string, err error) error {
+	if err == nil || errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return fmt.Errorf("%s failed: %w", name, err)
 }
 
 func envDuration(name string, fallback time.Duration) time.Duration {

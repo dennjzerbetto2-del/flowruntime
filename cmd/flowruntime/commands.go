@@ -53,10 +53,11 @@ func runInit(args []string) error {
 func runDev(args []string) error {
 	flags := flag.NewFlagSet("flow dev", flag.ContinueOnError)
 	configPath := flags.String("config", "flow.yaml", "path to FlowRuntime YAML file")
+	monitorAddress := flags.String("monitor-address", os.Getenv("FLOW_MONITOR_ADDRESS"), "optional loopback address for the monitoring console")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	return runServer([]string{"-config", *configPath})
+	return runServer([]string{"-config", *configPath, "-monitor-address", *monitorAddress})
 }
 
 func runContractTests(args []string) error {

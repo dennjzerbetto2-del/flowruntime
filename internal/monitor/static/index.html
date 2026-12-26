@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlowRuntime · Monitor</title>
+  <link rel="stylesheet" href="/monitor.css">
+  <script defer src="/monitor.js"></script>
+</head>
+<body>
+  <header>
+    <div><p class="eyebrow">FLOWRUNTIME</p><h1>Console di monitoraggio</h1><p id="service">Caricamento configurazione…</p></div>
+    <div class="toolbar"><span id="connection" role="status">Connessione…</span><button id="refresh" type="button">Aggiorna</button><button id="pause" type="button" aria-pressed="false">Pausa</button></div>
+  </header>
+  <main>
+    <section class="summary" aria-label="Riepilogo del traffico">
+      <article><span>Richieste ricevute</span><strong id="total">—</strong></article>
+      <article><span>In corso</span><strong id="active">—</strong></article>
+      <article><span>Concluse</span><strong id="completed">—</strong></article>
+      <article><span>Errori HTTP / interrotte</span><strong id="errors">—</strong></article>
+    </section>
+    <section class="panel" aria-labelledby="traffic-heading">
+      <div class="section-header"><div><h2 id="traffic-heading">Chiamate in arrivo</h2><p id="window">Storico volatile di questa replica, senza payload o credenziali.</p></div><div class="toolbar"><label for="filter">Stato</label><select id="filter"><option value="all">Tutti</option><option value="active">In corso</option><option value="errors">Errori</option><option value="completed">Concluse</option></select></div></div>
+      <div class="table-wrap">
+        <table><thead><tr><th scope="col">Inizio</th><th scope="col">Metodo</th><th scope="col">Route</th><th scope="col">Request ID</th><th scope="col">Stato</th><th scope="col">Durata</th></tr></thead><tbody id="requests"></tbody></table>
+      </div>
+      <p class="hint" id="empty">Nessuna chiamata da mostrare.</p>
+    </section>
+    <section class="panel" aria-labelledby="flows-heading">
+      <div class="section-header"><div><h2 id="flows-heading">Definizioni dei flow</h2><p>Struttura compilata in sola lettura. Valori sensibili e sorgenti omessi.</p></div><span id="flow-count"></span></div>
+      <div id="runtime"></div>
+      <div id="dependencies"></div>
+      <div id="flows" class="flow-list"></div>
+    </section>
+  </main>
+  <footer>FlowRuntime · Monitor locale alla replica · I dati delle chiamate si azzerano al riavvio.</footer>
+</body>
+</html>

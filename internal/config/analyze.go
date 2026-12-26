@@ -250,7 +250,7 @@ func validateStepResultProperty(cfg *Config, path string, parts []string, proper
 
 func diagnosticAt(cfg *Config, code, path, message string) Diagnostic {
 	position := cfg.SourcePosition(path)
-	return Diagnostic{Code: code, Path: path, Message: message, File: cfg.SourceName(), Line: position.Line, Column: position.Column}
+	return Diagnostic{Code: code, Path: path, Message: message, File: cfg.SourceFile(path), Line: position.Line, Column: position.Column}
 }
 
 func stepVisibleAt(target stepDescriptor, site referenceSite) bool {

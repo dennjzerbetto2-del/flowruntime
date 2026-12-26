@@ -187,7 +187,7 @@ func Validate(cfg *Config) error {
 	for index := range ds {
 		if ds[index].Line == 0 {
 			position := cfg.SourcePosition(ds[index].Path)
-			ds[index].File = cfg.SourceName()
+			ds[index].File = cfg.SourceFile(ds[index].Path)
 			ds[index].Line = position.Line
 			ds[index].Column = position.Column
 		}

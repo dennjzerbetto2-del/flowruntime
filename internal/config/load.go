@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -27,32 +29,17 @@ func LoadFile(path string) (*Config, error) {
 }
 
 func load(r io.Reader, sourceName string) (*Config, error) {
-	raw, err := io.ReadAll(r)
-	if err != nil {
-		return nil, fmt.Errorf("read flow configuration: %w", err)
-	}
-
-	var document yaml.Node
-	nodeDecoder := yaml.NewDecoder(bytes.NewReader(raw))
-	if err := nodeDecoder.Decode(&document); err != nil {
-		return nil, withYAMLDecodeLocation(sourceName, err, nil)
-	}
-
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
 	var cfg Config
-	if err := dec.Decode(&cfg); err != nil {
-		return nil, withYAMLDecodeLocation(sourceName, err, &document)
-	}
-	var extra any
-	if err := dec.Decode(&extra); err == nil {
-		return nil, fmt.Errorf("%sconfiguration must contain exactly one YAML document", sourcePrefix(sourceName))
-	} else if err != io.EOF {
-		return nil, withYAMLDecodeLocation(sourceName, err, &document)
+	document, err := decodeYAML(r, sourceName, &cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	cfg.sourceName = sourceName
-	cfg.positions = indexYAMLPositions(&document)
+	cfg.positions = indexYAMLPositions(document)
+	if err := cfg.loadFlowFiles(); err != nil {
+		return nil, err
+	}
 	if cfg.Server.Address == "" {
 		cfg.Server.Address = ":8080"
 	}
@@ -89,6 +76,92 @@ func load(r io.Reader, sourceName string) (*Config, error) {
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+// decodeYAML performs strict, single-document decoding for both manifests and flow fragments.
+func decodeYAML(r io.Reader, sourceName string, out any) (*yaml.Node, error) {
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("read flow configuration: %w", err)
+	}
+
+	var document yaml.Node
+	nodeDecoder := yaml.NewDecoder(bytes.NewReader(raw))
+	if err := nodeDecoder.Decode(&document); err != nil {
+		return nil, withYAMLDecodeLocation(sourceName, err, nil)
+	}
+
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(out); err != nil {
+		return nil, withYAMLDecodeLocation(sourceName, err, &document)
+	}
+	var extra any
+	if err := dec.Decode(&extra); err == nil {
+		return nil, fmt.Errorf("%sconfiguration must contain exactly one YAML document", sourcePrefix(sourceName))
+	} else if err != io.EOF {
+		return nil, withYAMLDecodeLocation(sourceName, err, &document)
+	}
+
+	return &document, nil
+}
+
+type flowFragment struct {
+	Endpoints []Endpoint `yaml:"endpoints"`
+}
+
+// loadFlowFiles flattens fragments in manifest order before validation/compiler work.
+// Fragments may only define endpoints; the manifest owns all deployment settings.
+func (c *Config) loadFlowFiles() error {
+	if len(c.FlowFiles) == 0 {
+		return nil
+	}
+	if c.sourceName == "" {
+		return fmt.Errorf("flowFiles requires a file-based configuration; use LoadFile")
+	}
+	c.sources = make(map[string]string)
+	seen := make(map[string]bool)
+	for i, name := range c.FlowFiles {
+		refPath := fmt.Sprintf("flowFiles[%d]", i)
+		resolved, err := resolveRelativeFile(filepath.Dir(c.sourceName), name, "flow")
+		if err != nil {
+			return c.LocateError(refPath, err)
+		}
+		if seen[resolved] {
+			return c.LocateError(refPath, fmt.Errorf("duplicate flow file %q", name))
+		}
+		seen[resolved] = true
+		file, err := os.Open(resolved)
+		if err != nil {
+			return c.LocateError(refPath, fmt.Errorf("open %s: %w", resolved, err))
+		}
+		var fragment flowFragment
+		document, decodeErr := decodeYAML(file, resolved, &fragment)
+		closeErr := file.Close()
+		if decodeErr != nil {
+			return decodeErr
+		}
+		if closeErr != nil {
+			return c.LocateError(refPath, fmt.Errorf("close %s: %w", resolved, closeErr))
+		}
+		if len(fragment.Endpoints) == 0 {
+			return c.LocateError(refPath, fmt.Errorf("flow file %q must define at least one endpoint", name))
+		}
+		positions := indexYAMLPositions(document)
+		offset := len(c.Endpoints)
+		for j := range fragment.Endpoints {
+			oldPath := fmt.Sprintf("endpoints[%d]", j)
+			newPath := fmt.Sprintf("endpoints[%d]", offset+j)
+			c.sources[newPath] = resolved
+			for path, pos := range positions {
+				if path == oldPath || strings.HasPrefix(path, oldPath+".") {
+					c.positions[newPath+strings.TrimPrefix(path, oldPath)] = pos
+				}
+			}
+		}
+		c.Endpoints = append(c.Endpoints, fragment.Endpoints...)
+	}
+	return nil
 }
 
 func sourcePrefix(source string) string {
