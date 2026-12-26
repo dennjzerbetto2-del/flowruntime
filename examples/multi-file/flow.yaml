@@ -1,0 +1,10 @@
+apiVersion: flowruntime/v0.1
+service:
+  name: multi-flow-demo
+  version: 1.0.0
+server:
+  address: ":8080"
+dependencies: {}
+flowFiles:
+  - flows/products.yaml
+  - flows/status.yaml

@@ -1,0 +1,8 @@
+endpoints:
+  - method: GET
+    path: /products/{id}
+    response:
+      status: 200
+      body:
+        productId: "${request.path.id}"
+        available: true

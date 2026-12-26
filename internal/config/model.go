@@ -8,12 +8,14 @@ import (
 type Config struct {
 	sourceName   string
 	positions    map[string]Position
+	sources      map[string]string
 	APIVersion   string                      `yaml:"apiVersion"`
 	Service      ServiceConfig               `yaml:"service"`
 	Server       ServerConfig                `yaml:"server"`
 	Runtime      RuntimeConfig               `yaml:"runtime,omitempty"`
 	Dependencies map[string]DependencyConfig `yaml:"dependencies"`
 	Endpoints    []Endpoint                  `yaml:"endpoints"`
+	FlowFiles    []string                    `yaml:"flowFiles,omitempty"`
 }
 type ServiceConfig struct {
 	Name    string `yaml:"name"`
@@ -125,6 +127,20 @@ func (c *Config) SourceName() string {
 	return c.sourceName
 }
 
+// SourceFile returns the YAML file that owns a configuration path.
+// Included endpoint definitions may have a different file than the manifest.
+func (c *Config) SourceFile(path string) string {
+	if c == nil {
+		return ""
+	}
+	for candidate := path; candidate != ""; candidate = parentConfigPath(candidate) {
+		if source, ok := c.sources[candidate]; ok {
+			return source
+		}
+	}
+	return c.sourceName
+}
+
 // SourcePosition returns the YAML key/value position for a configuration path.
 // If an exact path is unavailable, it falls back to the nearest parent node.
 func (c *Config) SourcePosition(path string) Position {
@@ -148,8 +164,8 @@ func (c *Config) LocateError(path string, err error) error {
 	if pos.Line == 0 {
 		return err
 	}
-	if c.sourceName != "" {
-		return fmt.Errorf("%s:%d:%d: %w", c.sourceName, pos.Line, pos.Column, err)
+	if source := c.SourceFile(path); source != "" {
+		return fmt.Errorf("%s:%d:%d: %w", source, pos.Line, pos.Column, err)
 	}
 	return fmt.Errorf("line %d, column %d: %w", pos.Line, pos.Column, err)
 }

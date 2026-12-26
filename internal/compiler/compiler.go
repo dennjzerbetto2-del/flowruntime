@@ -217,7 +217,7 @@ func compileStep(step config.Step, path string, cfg *config.Config) (ir.Step, er
 		}
 		out.Parallel = parallel
 	case step.Script != nil:
-		resolvedPath, err := cfg.ResolveScriptPath(step.Script.File)
+		resolvedPath, err := cfg.ResolveScriptPathAt(path+".script.file", step.Script.File)
 		if err != nil {
 			return ir.Step{}, cfg.LocateError(path+".script.file", err)
 		}

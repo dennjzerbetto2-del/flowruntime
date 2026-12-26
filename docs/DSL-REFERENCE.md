@@ -32,9 +32,54 @@ endpoints:
 | `runtime.maxConcurrentCalls` | Budget globale chiamate upstream per replica; default 256, massimo 4096 |
 | `runtime.maxConcurrentBranches` | Budget condiviso dei branch parallel per workflow; default 64, massimo 1024 |
 | `dependencies` | Mappa delle dependency HTTP nominate |
-| `endpoints` | Elenco di route HTTP; almeno una richiesta |
+| `endpoints` | Elenco di route HTTP inline; almeno una route complessiva fra inline e file |
+| `flowFiles` | Elenco opzionale di file YAML contenenti ulteriori endpoint |
 
 Le route operative `/health/live`, `/health/ready`, `/metrics` e `/debug/executions` sono riservate e non possono essere dichiarate come endpoint applicativi.
+
+## Flow in file separati
+
+Il documento radice può agire da manifest mantenendo servizio, server, runtime
+e dependency condivise. Elenca in modo esplicito i file dei flow:
+
+```yaml
+apiVersion: flowruntime/v0.1
+service: { name: multi-flow-demo }
+dependencies: {}
+flowFiles:
+  - flows/products.yaml
+  - flows/status.yaml
+```
+
+Ogni file referenziato contiene una sola definizione YAML con la chiave
+`endpoints` e la stessa sintassi delle route inline:
+
+```yaml
+# flows/status.yaml
+endpoints:
+  - method: GET
+    path: /status
+    response: { status: 200, body: { status: ready } }
+```
+
+I file sono caricati all'avvio o quando si invoca un comando CLI, non durante
+la gestione delle richieste. Non sono presenti hot reload, glob o inclusioni
+ricorsive. I percorsi di `flowFiles` sono relativi alla directory del manifest;
+percorsi assoluti, risalite all'esterno, symlink esterni e duplicati sono
+rifiutati. I file dei flow non possono ridefinire il servizio o le dependency.
+Le route inline precedono quelle dei file, nell'ordine dichiarato. Il
+validator tratta l'insieme come un solo servizio; duplicati metodo/path,
+errori YAML, riferimenti e script non validi impediscono l'avvio. Ogni
+script usa una path relativa al file YAML che lo dichiara, con i consueti
+limiti di sicurezza.
+
+Esempio completo: [examples/multi-file](../examples/multi-file/flow.yaml).
+
+```sh
+go run ./cmd/flowruntime validate --config examples/multi-file/flow.yaml
+go run ./cmd/flowruntime dev --config examples/multi-file/flow.yaml
+curl http://localhost:8080/status
+```
 
 ## Dependency
 

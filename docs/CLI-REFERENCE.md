@@ -108,13 +108,17 @@ La trace è diagnostica e sanitizzata. Non include payload, URL, header o creden
 
 ```bash
 flow dev --config flow.yaml
+flow dev --config flow.yaml --monitor-address 127.0.0.1:8081
 ```
 
 | Flag | Default | Descrizione |
 |---|---|---|
-| `--config` | `flow.yaml` | File YAML |
+| `--config` | `flow.yaml` | File YAML principale |
+| `--monitor-address` | `FLOW_MONITOR_ADDRESS` o vuoto | Listener separato della console di monitoraggio, disabilitato se vuoto |
 
 Avvia il server HTTP. Le chiamate ai downstream sono reali: prima di eseguire, configura URL e policy di rete corretti. Il listener predefinito è `:8080` se `server.address` è omesso.
+
+La console è opzionale e disponibile solo su un indirizzo IP di loopback (es. `127.0.0.1:8081` o `[::1]:8081`). Imposta `FLOW_MONITOR_PASSWORD` nell'ambiente prima di abilitarla. Il nome utente Basic è `monitor`. Consulta [Console di monitoraggio](MONITORING-CONSOLE.md) per sicurezza, dati e limiti.
 
 ## `flow build`
 

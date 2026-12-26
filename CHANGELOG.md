@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Modular startup configuration via an optional `flowFiles` manifest list, with strict validation and diagnostics pointing to source files.
+- Opt-in authenticated local web monitoring console with bounded, per-replica recent request history and a redacted view of compiled flow definitions.
+- Example configuration and contract suite in `examples/multi-file/`.
+
+### Compatibility and scope
+- Existing single-file YAML and CLI invocation remain supported. No live reload, database migration, new Go dependencies or Ops infrastructure changes.
+
 ## [1.12.0] - 2026-11-16
 
 ### Documentation

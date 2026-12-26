@@ -18,6 +18,7 @@ import (
 	"github.com/flowruntime/flowruntime/internal/engine"
 	"github.com/flowruntime/flowruntime/internal/expr"
 	"github.com/flowruntime/flowruntime/internal/ir"
+	"github.com/flowruntime/flowruntime/internal/monitor"
 	"github.com/flowruntime/flowruntime/internal/observability"
 	"github.com/flowruntime/flowruntime/internal/security"
 )
@@ -26,6 +27,7 @@ type Server struct {
 	program         *ir.Program
 	engine          *engine.Engine
 	observability   *observability.Runtime
+	monitor         *monitor.Monitor
 	sequence        atomic.Uint64
 	maxRequestBytes int64
 }
@@ -35,7 +37,13 @@ func New(program *ir.Program, e *engine.Engine) *Server {
 }
 
 func NewWithObservability(program *ir.Program, e *engine.Engine, obs *observability.Runtime) *Server {
-	return &Server{program: program, engine: e, observability: obs, maxRequestBytes: 1 << 20}
+	return NewWithMonitor(program, e, obs, nil)
+}
+
+// NewWithMonitor instruments incoming workflow requests when a separately
+// served monitor is provided. Existing constructors leave monitoring disabled.
+func NewWithMonitor(program *ir.Program, e *engine.Engine, obs *observability.Runtime, m *monitor.Monitor) *Server {
+	return &Server{program: program, engine: e, observability: obs, monitor: m, maxRequestBytes: 1 << 20}
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +75,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+	}
+	if s.monitor != nil {
+		finish := s.monitor.Start(requestID, r.Method, route, started)
+		defer func() {
+			status := recorder.status
+			if !recorder.wroteHeader {
+				status = 0
+			}
+			finish(status)
+		}()
 	}
 	if !foundPath {
 		s.writeError(w, requestID, http.StatusNotFound, "FLOW_ROUTE_NOT_FOUND", "route not found", "", "")
