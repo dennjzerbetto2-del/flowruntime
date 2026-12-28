@@ -118,7 +118,7 @@ flow dev --config flow.yaml --monitor-address 127.0.0.1:8081
 
 Avvia il server HTTP. Le chiamate ai downstream sono reali: prima di eseguire, configura URL e policy di rete corretti. Il listener predefinito è `:8080` se `server.address` è omesso.
 
-La console è opzionale e disponibile solo su un indirizzo IP di loopback (es. `127.0.0.1:8081` o `[::1]:8081`). Imposta `FLOW_MONITOR_PASSWORD` nell'ambiente prima di abilitarla. Il nome utente Basic è `monitor`. Consulta [Console di monitoraggio](MONITORING-CONSOLE.md) per sicurezza, dati e limiti.
+La console è opzionale e disponibile solo su un indirizzo IP di loopback (es. `127.0.0.1:8081` o `[::1]:8081`). Imposta `FLOW_MONITOR_PASSWORD` nell'ambiente prima di abilitarla. Il nome utente Basic è `monitor`. Imposta anche `FLOW_CONFIG_STORE_SQLITE` oppure `FLOW_CONFIG_STORE_DSN` per rendere il catalogo DB la sorgente attiva e abilitare l’editor con reload controllato. Consulta [Console di monitoraggio](MONITORING-CONSOLE.md) per sicurezza, dati e limiti.
 
 ## `flow build`
 

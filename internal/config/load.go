@@ -28,7 +28,20 @@ func LoadFile(path string) (*Config, error) {
 	return load(f, path)
 }
 
+type fragmentReader func(name string) (source string, raw []byte, err error)
+
 func load(r io.Reader, sourceName string) (*Config, error) {
+	return loadWithFragments(r, sourceName, "", func(name string) (string, []byte, error) {
+		resolved, err := resolveRelativeFile(filepath.Dir(sourceName), name, "flow")
+		if err != nil {
+			return "", nil, err
+		}
+		raw, err := os.ReadFile(resolved)
+		return resolved, raw, err
+	})
+}
+
+func loadWithFragments(r io.Reader, sourceName, scriptBase string, read fragmentReader) (*Config, error) {
 	var cfg Config
 	document, err := decodeYAML(r, sourceName, &cfg)
 	if err != nil {
@@ -36,8 +49,9 @@ func load(r io.Reader, sourceName string) (*Config, error) {
 	}
 
 	cfg.sourceName = sourceName
+	cfg.scriptBase = scriptBase
 	cfg.positions = indexYAMLPositions(document)
-	if err := cfg.loadFlowFiles(); err != nil {
+	if err := cfg.loadFlowFiles(read); err != nil {
 		return nil, err
 	}
 	if cfg.Server.Address == "" {
@@ -112,7 +126,7 @@ type flowFragment struct {
 
 // loadFlowFiles flattens fragments in manifest order before validation/compiler work.
 // Fragments may only define endpoints; the manifest owns all deployment settings.
-func (c *Config) loadFlowFiles() error {
+func (c *Config) loadFlowFiles(read fragmentReader) error {
 	if len(c.FlowFiles) == 0 {
 		return nil
 	}
@@ -123,7 +137,7 @@ func (c *Config) loadFlowFiles() error {
 	seen := make(map[string]bool)
 	for i, name := range c.FlowFiles {
 		refPath := fmt.Sprintf("flowFiles[%d]", i)
-		resolved, err := resolveRelativeFile(filepath.Dir(c.sourceName), name, "flow")
+		resolved, raw, err := read(name)
 		if err != nil {
 			return c.LocateError(refPath, err)
 		}
@@ -131,18 +145,10 @@ func (c *Config) loadFlowFiles() error {
 			return c.LocateError(refPath, fmt.Errorf("duplicate flow file %q", name))
 		}
 		seen[resolved] = true
-		file, err := os.Open(resolved)
-		if err != nil {
-			return c.LocateError(refPath, fmt.Errorf("open %s: %w", resolved, err))
-		}
 		var fragment flowFragment
-		document, decodeErr := decodeYAML(file, resolved, &fragment)
-		closeErr := file.Close()
-		if decodeErr != nil {
-			return decodeErr
-		}
-		if closeErr != nil {
-			return c.LocateError(refPath, fmt.Errorf("close %s: %w", resolved, closeErr))
+		document, err := decodeYAML(bytes.NewReader(raw), resolved, &fragment)
+		if err != nil {
+			return err
 		}
 		if len(fragment.Endpoints) == 0 {
 			return c.LocateError(refPath, fmt.Errorf("flow file %q must define at least one endpoint", name))

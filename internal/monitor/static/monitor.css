@@ -57,3 +57,11 @@ small { color: var(--muted); font-weight: 400; }
 #runtime, #dependencies { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: .85rem; }
 .chip { background: #192b40; border: 1px solid var(--line); border-radius: .4rem; padding: .4rem .65rem; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
+.editor-warning { color: var(--active); margin: .6rem 0 1rem; }
+.editor-files, .editor-actions { margin: .7rem 0; }
+#editor-file { max-width: 100%; }
+#editor-label { display:block; margin-bottom: .3rem; overflow-wrap:anywhere; }
+#editor-yaml { color: var(--text); background: var(--bg); width: 100%; padding: .8rem; border: 1px solid var(--line); border-radius: .4rem; resize: vertical; font: .9rem/1.5 ui-monospace, monospace; tab-size: 2; }
+#editor-yaml:focus-visible { outline: 2px solid var(--accent); }
+button:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
+#editor-status { overflow-wrap: anywhere; min-height: 1.5em; }

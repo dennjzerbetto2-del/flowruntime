@@ -357,3 +357,29 @@ func TestCompileFlowFileRelativeScriptAndDiagnostic(t *testing.T) {
 		t.Fatalf("expected fragment source location, got %v", err)
 	}
 }
+
+func TestCompileBundleReadsVirtualFragmentAndExternalScript(t *testing.T) {
+	root := t.TempDir()
+	fragments := filepath.Join(root, "flows")
+	if err := os.MkdirAll(fragments, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fragments, "test.star"), []byte("def run(input):\n    return 42\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bundle := config.Bundle{Root: "flow.yaml", Files: map[string]string{
+		"flow.yaml":          "apiVersion: flowruntime/v0.1\nservice: {name: bundle}\nflowFiles: [flows/virtual.yaml]\n",
+		"flows/virtual.yaml": "endpoints:\n  - method: GET\n    path: /test\n    steps:\n      - id: test\n        script: {file: test.star}\n    response: {body: '${steps.test.body}'}\n",
+	}}
+	cfg, err := config.LoadBundle(bundle, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := Compile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(program.Endpoints) != 1 || program.Endpoints[0].Path != "/test" {
+		t.Fatalf("unexpected compiled virtual fragment: %#v", program.Endpoints)
+	}
+}

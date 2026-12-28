@@ -7,6 +7,7 @@ import (
 
 type Config struct {
 	sourceName   string
+	scriptBase   string
 	positions    map[string]Position
 	sources      map[string]string
 	APIVersion   string                      `yaml:"apiVersion"`
