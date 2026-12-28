@@ -21,7 +21,17 @@ func (c *Config) ResolveScriptPathAt(path, name string) (string, error) {
 	if source := c.SourceFile(path); source != "" {
 		base = filepath.Dir(source)
 	}
-	return resolveRelativeFile(base, name, "script")
+	resolved, err := resolveRelativeFile(base, name, "script")
+	if err != nil {
+		return "", err
+	}
+	if c != nil && c.scriptBase != "" {
+		rel, err := filepath.Rel(c.scriptBase, resolved)
+		if err != nil || !filepath.IsLocal(rel) {
+			return "", fmt.Errorf("script file %q resolves outside the bundle configuration directory", name)
+		}
+	}
+	return resolved, nil
 }
 
 func resolveRelativeFile(base, name, kind string) (string, error) {

@@ -32,6 +32,18 @@
       <div id="dependencies"></div>
       <div id="flows" class="flow-list"></div>
     </section>
+    <section class="panel" id="config-editor" aria-labelledby="editor-heading" hidden>
+      <div class="section-header"><div><h2 id="editor-heading">Editor configurazione YAML</h2><p id="revisions"></p></div><button id="editor-refresh" type="button">Ricarica bozza dal database</button></div>
+      <p class="editor-warning">Il testo YAML è visibile agli amministratori del monitor. Usa riferimenti a variabili d'ambiente per credenziali e segreti. Salvare la bozza non modifica il runtime. Il reload a caldo riguarda endpoint e workflow; i parametri di avvio e la recovery delle execution non vengono modificati.</p>
+      <div class="toolbar editor-files">
+        <label for="editor-file">File</label><select id="editor-file"></select>
+        <button id="editor-add" type="button">Aggiungi YAML</button><button id="editor-remove" type="button">Rimuovi file</button>
+      </div>
+      <label for="editor-yaml" id="editor-label">Contenuto YAML</label>
+      <textarea id="editor-yaml" spellcheck="false" rows="18" aria-labelledby="editor-label"></textarea>
+      <div class="toolbar editor-actions"><button id="editor-save" type="button">Salva bozza</button><button id="editor-reload" type="button">Valida e attiva bozza</button></div>
+      <p id="editor-status" role="status" aria-live="polite"></p>
+    </section>
   </main>
   <footer>FlowRuntime · Monitor locale alla replica · I dati delle chiamate si azzerano al riavvio.</footer>
 </body>

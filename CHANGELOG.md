@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Optional SQLite/PostgreSQL configuration catalog, browser YAML editor, revisioned draft/active snapshots and validated atomic workflow reload.
 - Modular startup configuration via an optional `flowFiles` manifest list, with strict validation and diagnostics pointing to source files.
 - Opt-in authenticated local web monitoring console with bounded, per-replica recent request history and a redacted view of compiled flow definitions.
 - Example configuration and contract suite in `examples/multi-file/`.

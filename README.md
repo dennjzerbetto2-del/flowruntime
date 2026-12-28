@@ -76,9 +76,11 @@ go run ./cmd/flowruntime dev --config examples/multi-file/flow.yaml --monitor-ad
 ```
 
 La console è accessibile su `http://127.0.0.1:8081/` con l'utente
-`monitor`: mostra le richieste recenti e in corso e la struttura dei
-workflow compilati. È read-only, disabilitata di default e non espone
-payload, URL downstream o segreti. Vedi la [guida al monitoraggio](docs/MONITORING-CONSOLE.md).
+`monitor`: mostra richieste e workflow, senza payload o URL downstream.
+È disabilitata di default. Configura `FLOW_CONFIG_STORE_SQLITE` oppure
+`FLOW_CONFIG_STORE_DSN` per abilitare l'editor YAML, salvare bozze e attivare
+flow validi senza interrompere le richieste in corso. Consulta la
+[guida al monitoraggio e all'editor](docs/MONITORING-CONSOLE.md).
 
 ## Documentazione
 

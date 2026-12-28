@@ -10,14 +10,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/flowruntime/flowruntime/internal/auth"
-	"github.com/flowruntime/flowruntime/internal/compiler"
-	"github.com/flowruntime/flowruntime/internal/config"
+	"github.com/flowruntime/flowruntime/internal/configstore"
 	"github.com/flowruntime/flowruntime/internal/engine"
 	"github.com/flowruntime/flowruntime/internal/httpclient"
 	"github.com/flowruntime/flowruntime/internal/httpserver"
@@ -53,13 +53,25 @@ func runServer(args []string) error {
 		return err
 	}
 
-	cfg, err := config.LoadFile(*configPath)
-	if err != nil {
-		return fmt.Errorf("configuration error: %w", err)
+	var configStore configstore.Store
+	var configKey string
+	if !*validateOnly {
+		storeCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		var storeErr error
+		configStore, configKey, storeErr = configuredConfigStore(storeCtx)
+		cancel()
+		if storeErr != nil {
+			return storeErr
+		}
+		if configStore != nil {
+			defer configStore.Close()
+		}
 	}
-	program, err := compiler.Compile(cfg)
+	configCtx, cancelConfig := context.WithTimeout(context.Background(), 15*time.Second)
+	cfg, program, configRevision, err := loadInitialConfig(configCtx, *configPath, configStore, configKey)
+	cancelConfig()
 	if err != nil {
-		return fmt.Errorf("workflow compilation error: %w", err)
+		return err
 	}
 	if *validateOnly {
 		fmt.Printf("configuration valid: service=%s endpoints=%d dependencies=%d\n", program.Service, len(program.Endpoints), len(program.Dependencies))
@@ -190,7 +202,19 @@ func runServer(args []string) error {
 	for _, endpoint := range program.Endpoints {
 		workflows[endpoint.Workflow.Name] = endpoint.Workflow
 	}
-	handler := http.Handler(httpserver.NewWithMonitor(program, eng, telemetry, console))
+	buildHandler := func(p *ir.Program) http.Handler {
+		return httpserver.NewWithMonitor(p, eng, telemetry, console)
+	}
+	handler := buildHandler(program)
+	if configStore != nil {
+		manager := newConfigurationManager(configStore, configKey, filepath.Dir(*configPath), configRevision,
+			program, console, buildHandler, executionStore != nil)
+		handler = manager
+		if console != nil {
+			console.SetEditor(manager)
+		}
+		logger.Info("configuration_store_enabled", "key", configKey, "active_revision", configRevision, "hot_reload", executionStore == nil)
+	}
 	authEnabled := strings.ToLower(strings.TrimSpace(os.Getenv("FLOW_AUTH_ENABLED")))
 	if authEnabled != "" && authEnabled != "true" && authEnabled != "false" {
 		return fmt.Errorf("FLOW_AUTH_ENABLED must be true or false")

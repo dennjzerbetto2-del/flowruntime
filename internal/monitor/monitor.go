@@ -1,4 +1,4 @@
-// Package monitor provides an opt-in, read-only view of a single runtime replica.
+// Package monitor provides an opt-in, protected view of a single runtime replica.
 package monitor
 
 import (
@@ -39,6 +39,8 @@ type Monitor struct {
 	passwordKey  []byte
 	authSlots    chan struct{}
 	definition   Definition
+	definitionMu sync.RWMutex
+	editor       ConfigEditor
 
 	mu        sync.Mutex
 	entries   []Request
@@ -222,6 +224,10 @@ func (m *Monitor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return
 	}
+	if r.URL.Path == "/api/config" || r.URL.Path == "/api/config/reload" {
+		m.serveEditor(w, r)
+		return
+	}
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -237,7 +243,7 @@ func (m *Monitor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/requests":
 		writeJSON(w, m.Snapshot())
 	case "/api/flows":
-		writeJSON(w, m.definition)
+		writeJSON(w, m.getDefinition())
 	default:
 		http.NotFound(w, r)
 	}
